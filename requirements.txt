@@ -18,6 +18,6 @@ pymongo
 setuptools
 # docker is for building conservator image from inside jenkins pipeline
 docker
-semver == 2.13.0
+semver == 3.1.3
 GitPython
 colorama
