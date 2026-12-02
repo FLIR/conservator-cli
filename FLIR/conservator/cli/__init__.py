@@ -20,6 +20,23 @@ from FLIR.conservator.util import (
 from FLIR.conservator.cli.cvc import cvc
 import logging
 
+try:
+    from importlib import metadata
+except ImportError:
+    # Python < 3.8, where click depends on this backport
+    import importlib_metadata as metadata
+
+
+def print_version(ctx, _param, value):
+    # click.version_option needs its message at import time, which would mean
+    # querying github on every command. Only do so when --version is used.
+    if not value or ctx.resilient_parsing:
+        return
+    click.echo(f"conservator-cli, version {metadata.version('conservator-cli')} ")
+    latest_version = get_conservator_cli_version() or "unknown"
+    click.echo(f"Latest version on github is {latest_version}")
+    ctx.exit()
+
 
 @click.group()
 @click.option(
@@ -34,12 +51,13 @@ import logging
     default=None,
     help="Conservator config name, use default credentials if not specified",
 )
-@click.version_option(
-    prog_name="conservator-cli",
-    package_name="conservator-cli",
-    message="%(prog)s, version %(version)s \nLatest version on github is {}".format(
-        get_conservator_cli_version()
-    ),
+@click.option(
+    "--version",
+    is_flag=True,
+    expose_value=False,
+    is_eager=True,
+    callback=print_version,
+    help="Show the version and exit.",
 )
 def main(log, config):
     check_platform()
