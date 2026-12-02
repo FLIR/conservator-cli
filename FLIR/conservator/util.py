@@ -6,6 +6,7 @@ import os
 import platform
 import sys
 
+from functools import lru_cache
 from pathlib import Path
 from itertools import zip_longest
 
@@ -90,16 +91,35 @@ def chunks(list_to_chunk, chunk_size):
     return zip_longest(*[iter(list_to_chunk)] * chunk_size, fillvalue=None)
 
 
+@lru_cache(maxsize=None)
 def get_conservator_cli_version():
-    # Get latest version from PyPi programatically
-    # See https://stackoverflow.com/a/62571316
-    response = requests.get("https://pypi.org/pypi/conservator-cli/json", timeout=10)
-    return response.json()["info"]["version"]
+    """
+    Returns the latest version of Conservator-cli tagged on github, or `None` if
+    it could not be determined (e.g. offline, or github's rate limit was exceeded).
+
+    The result, including a failure, is cached for the life of the process.
+    """
+    try:
+        response = requests.get(
+            "https://api.github.com/repos/FLIR/conservator-cli/tags", timeout=10
+        )
+        response.raise_for_status()
+        return response.json()[0]["name"]
+    except (requests.RequestException, ValueError, LookupError, TypeError) as exc:
+        logger.warning(
+            "Could not get the latest Conservator-cli version from github: %s", exc
+        )
+        return None
 
 
 def compare_conservator_cli_version():
+    latest_version = get_conservator_cli_version()
+    if latest_version is None:
+        # nothing to compare against
+        return False
+
     installed_version = semver.VersionInfo.parse(cli_ver)
-    released_version = semver.VersionInfo.parse(get_conservator_cli_version())
+    released_version = semver.VersionInfo.parse(latest_version)
 
     installed_version_simple = semver.VersionInfo.parse(
         f"{installed_version.major}.{installed_version.minor}.{installed_version.patch}"
@@ -140,6 +160,7 @@ def compare_conservator_cli_version():
         )
         logger.warning("Please upgrade to the latest version (%s)", released_version)
         return False
+    return False
 
 
 def check_platform():
